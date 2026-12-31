@@ -41,3 +41,6 @@ desktop.ini
 # Generated files
 *.class
 *.jar
+
+# TypeScript generated files
+*.tsbuildinfo
