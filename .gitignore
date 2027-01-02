@@ -41,3 +41,4 @@ desktop.ini
 # Generated files
 *.class
 *.jar
+tsconfig.build.tsbuildinfo
