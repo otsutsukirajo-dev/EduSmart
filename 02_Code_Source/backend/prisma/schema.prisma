@@ -1,0 +1,352 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  schemas   = ["public", "auth"]
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model Utilisateurs {
+  id         String   @id @db.Uuid
+  nom        String   @db.VarChar
+  prenom     String   @db.VarChar
+  email      String   @unique @db.VarChar
+  telephone  String?  @db.VarChar
+  actif      Boolean  @default(true)
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+
+  etudiant       Etudiants?
+  enseignant     Enseignants?
+  roles          UtilisateurRoles[] @relation("UserRoles")
+  rolesAttribues UtilisateurRoles[] @relation("RoleAttributions")
+  journaux_audit journaux_audit[]
+
+  @@map("utilisateurs")
+  @@schema("public")
+}
+
+model Roles {
+  id      String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code    String @unique @db.VarChar
+  libelle String @db.VarChar
+
+  utilisateurs UtilisateurRoles[]
+
+  @@map("roles")
+  @@schema("public")
+}
+
+model UtilisateurRoles {
+  utilisateur_id   String   @db.Uuid
+  role_id          String   @db.Uuid
+  attribue_par     String?  @db.Uuid
+  date_attribution DateTime @default(now()) @db.Timestamptz(6)
+
+  utilisateur Utilisateurs  @relation("UserRoles", fields: [utilisateur_id], references: [id], onDelete: Cascade)
+  role        Roles         @relation(fields: [role_id], references: [id], onDelete: Restrict)
+  auteur      Utilisateurs? @relation("RoleAttributions", fields: [attribue_par], references: [id], onDelete: SetNull)
+
+  @@id([utilisateur_id, role_id])
+  @@map("utilisateur_roles")
+  @@schema("public")
+}
+
+model Etudiants {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  utilisateur_id String    @unique @db.Uuid
+  matricule      String    @unique @db.VarChar
+  date_naissance DateTime? @db.Date
+
+  utilisateur Utilisateurs @relation(fields: [utilisateur_id], references: [id], onDelete: Cascade)
+
+  inscriptions    Inscriptions[]
+  absences        absences[]
+  remises_devoirs remises_devoirs[]
+
+  @@map("etudiants")
+  @@schema("public")
+}
+
+model Enseignants {
+  id             String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  utilisateur_id String  @unique @db.Uuid
+  matricule      String  @unique @db.VarChar
+  specialite     String? @db.VarChar
+
+  utilisateur       Utilisateurs        @relation(fields: [utilisateur_id], references: [id], onDelete: Cascade)
+  enseignantModules EnseignantModules[]
+  supportsCours     SupportsCours[]
+
+  @@map("enseignants")
+  @@schema("public")
+}
+
+model AnneesUniversitaires {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  libelle    String   @unique @db.VarChar
+  date_debut DateTime @db.Date
+  date_fin   DateTime @db.Date
+  active     Boolean  @default(false)
+
+  enseignantModules EnseignantModules[]
+  inscriptions      Inscriptions[]
+
+  @@map("annees_universitaires")
+  @@schema("public")
+}
+
+model Parcours {
+  id          String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code        String  @unique @db.VarChar
+  nom         String  @db.VarChar
+  description String?
+
+  semestres    Semestres[]
+  inscriptions Inscriptions[]
+
+  @@map("parcours")
+  @@schema("public")
+}
+
+model Semestres {
+  id          String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  parcours_id String @db.Uuid
+  code        String @db.VarChar
+  libelle     String @db.VarChar
+
+  parcours      Parcours        @relation(fields: [parcours_id], references: [id], onDelete: Restrict)
+  ues           Ues[]
+  deliberations Deliberations[]
+
+  @@unique([parcours_id, code])
+  @@map("semestres")
+  @@schema("public")
+}
+
+model Ues {
+  id          String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  semestre_id String  @db.Uuid
+  code        String  @db.VarChar
+  nom         String  @db.VarChar
+  coefficient Decimal @default(1) @db.Decimal
+
+  semestre Semestres @relation(fields: [semestre_id], references: [id], onDelete: Restrict)
+  modules  Modules[]
+
+  @@unique([semestre_id, code])
+  @@map("ues")
+  @@schema("public")
+}
+
+model Modules {
+  id          String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ue_id       String  @db.Uuid
+  code        String  @db.VarChar
+  nom         String  @db.VarChar
+  coefficient Decimal @default(1) @db.Decimal
+  description String?
+
+  ue                Ues                 @relation(fields: [ue_id], references: [id], onDelete: Restrict)
+  enseignantModules EnseignantModules[]
+  supportsCours     SupportsCours[]
+
+  @@unique([ue_id, code])
+  @@map("modules")
+  @@schema("public")
+}
+
+model EnseignantModules {
+  id                     String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  enseignant_id          String @db.Uuid
+  module_id              String @db.Uuid
+  annee_universitaire_id String @db.Uuid
+
+  enseignant  Enseignants          @relation(fields: [enseignant_id], references: [id], onDelete: Restrict)
+  module      Modules              @relation(fields: [module_id], references: [id], onDelete: Restrict)
+  annee       AnneesUniversitaires @relation(fields: [annee_universitaire_id], references: [id], onDelete: Restrict)
+  devoirs     devoirs[]
+  evaluations evaluations[]
+  seances     seances[]
+
+  @@unique([enseignant_id, module_id, annee_universitaire_id])
+  @@map("enseignant_modules")
+  @@schema("public")
+}
+
+model Inscriptions {
+  id                     String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  etudiant_id            String   @db.Uuid
+  annee_universitaire_id String   @db.Uuid
+  parcours_id            String   @db.Uuid
+  date_inscription       DateTime @default(dbgenerated("CURRENT_DATE")) @db.Date
+  statut                 String   @default("provisoire") @db.VarChar
+
+  etudiant      Etudiants            @relation(fields: [etudiant_id], references: [id], onDelete: Restrict)
+  annee         AnneesUniversitaires @relation(fields: [annee_universitaire_id], references: [id], onDelete: Restrict)
+  parcours      Parcours             @relation(fields: [parcours_id], references: [id], onDelete: Restrict)
+  deliberations Deliberations[]
+  notes         notes[]
+  paiements     paiements[]
+
+  @@unique([etudiant_id, annee_universitaire_id])
+  @@map("inscriptions")
+  @@schema("public")
+}
+
+model Deliberations {
+  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  inscription_id    String    @db.Uuid
+  semestre_id       String    @db.Uuid
+  moyenne           Decimal?  @db.Decimal
+  decision          String?   @db.VarChar
+  date_deliberation DateTime? @db.Timestamptz(6)
+  commentaire       String?
+
+  inscription Inscriptions @relation(fields: [inscription_id], references: [id], onDelete: Restrict)
+  semestre    Semestres    @relation(fields: [semestre_id], references: [id], onDelete: Restrict)
+
+  @@unique([inscription_id, semestre_id])
+  @@map("deliberations")
+  @@schema("public")
+}
+
+model SupportsCours {
+  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  module_id        String   @db.Uuid
+  enseignant_id    String   @db.Uuid
+  titre            String   @db.VarChar
+  description      String?
+  fichier_url      String
+  date_publication DateTime @default(now()) @db.Timestamptz(6)
+  publie           Boolean  @default(false)
+
+  module     Modules     @relation(fields: [module_id], references: [id], onDelete: Restrict)
+  enseignant Enseignants @relation(fields: [enseignant_id], references: [id], onDelete: Restrict)
+
+  @@map("supports_cours")
+  @@schema("public")
+}
+
+model absences {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  seance_id   String    @db.Uuid
+  etudiant_id String    @db.Uuid
+  statut      String    @default("non_justifiee") @db.VarChar(30)
+  motif       String?
+  etudiants   Etudiants @relation(fields: [etudiant_id], references: [id], onUpdate: NoAction)
+  seances     seances   @relation(fields: [seance_id], references: [id], onUpdate: NoAction)
+
+  @@unique([seance_id, etudiant_id])
+  @@index([etudiant_id], map: "idx_absences_etudiant")
+  @@schema("public")
+}
+
+model devoirs {
+  id                   String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  enseignant_module_id String            @db.Uuid
+  titre                String            @db.VarChar(200)
+  description          String?
+  date_limite          DateTime          @db.Timestamptz(6)
+  created_at           DateTime          @default(now()) @db.Timestamptz(6)
+  enseignant_modules   EnseignantModules @relation(fields: [enseignant_module_id], references: [id], onUpdate: NoAction)
+  remises_devoirs      remises_devoirs[]
+
+  @@index([enseignant_module_id], map: "idx_devoirs_affectation")
+  @@schema("public")
+}
+
+model evaluations {
+  id                   String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  enseignant_module_id String            @db.Uuid
+  libelle              String            @db.VarChar(150)
+  type_evaluation      String            @db.VarChar(50)
+  date_evaluation      DateTime?         @db.Date
+  coefficient          Decimal           @default(1) @db.Decimal(5, 2)
+  created_at           DateTime          @default(now()) @db.Timestamptz(6)
+  enseignant_modules   EnseignantModules @relation(fields: [enseignant_module_id], references: [id], onUpdate: NoAction)
+  notes                notes[]
+
+  @@index([enseignant_module_id], map: "idx_evaluations_affectation")
+  @@schema("public")
+}
+
+model journaux_audit {
+  id                String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  utilisateur_id    String?       @db.Uuid
+  action            String        @db.VarChar(100)
+  table_concernee   String        @db.VarChar(100)
+  enregistrement_id String?       @db.Uuid
+  anciennes_valeurs Json?
+  nouvelles_valeurs Json?
+  date_action       DateTime      @default(now()) @db.Timestamptz(6)
+  utilisateurs      Utilisateurs? @relation(fields: [utilisateur_id], references: [id], onUpdate: NoAction)
+
+  @@index([date_action], map: "idx_audit_date")
+  @@index([utilisateur_id], map: "idx_audit_utilisateur")
+  @@schema("public")
+}
+
+model notes {
+  id               String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  evaluation_id    String       @db.Uuid
+  inscription_id   String       @db.Uuid
+  valeur           Decimal?     @db.Decimal(4, 2)
+  statut_absence   String?      @db.VarChar(30)
+  statut           String       @default("brouillon") @db.VarChar(20)
+  date_saisie      DateTime     @default(now()) @db.Timestamptz(6)
+  date_publication DateTime?    @db.Timestamptz(6)
+  evaluations      evaluations  @relation(fields: [evaluation_id], references: [id], onUpdate: NoAction)
+  inscriptions     Inscriptions @relation(fields: [inscription_id], references: [id], onUpdate: NoAction)
+
+  @@unique([evaluation_id, inscription_id])
+  @@index([evaluation_id], map: "idx_notes_evaluation")
+  @@index([inscription_id], map: "idx_notes_inscription")
+  @@schema("public")
+}
+
+model paiements {
+  id             String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  inscription_id String       @db.Uuid
+  montant        Decimal      @db.Decimal(12, 2)
+  date_paiement  DateTime?    @db.Timestamptz(6)
+  mode_paiement  String?      @db.VarChar(50)
+  reference      String?      @unique @db.VarChar(100)
+  statut         String       @default("en_attente") @db.VarChar(20)
+  created_at     DateTime     @default(now()) @db.Timestamptz(6)
+  inscriptions   Inscriptions @relation(fields: [inscription_id], references: [id], onUpdate: NoAction)
+
+  @@index([inscription_id], map: "idx_paiements_inscription")
+  @@schema("public")
+}
+
+model remises_devoirs {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  devoir_id   String    @db.Uuid
+  etudiant_id String    @db.Uuid
+  fichier_url String
+  date_remise DateTime  @default(now()) @db.Timestamptz(6)
+  commentaire String?
+  devoirs     devoirs   @relation(fields: [devoir_id], references: [id], onUpdate: NoAction)
+  etudiants   Etudiants @relation(fields: [etudiant_id], references: [id], onUpdate: NoAction)
+
+  @@unique([devoir_id, etudiant_id])
+  @@index([etudiant_id], map: "idx_remises_etudiant")
+  @@schema("public")
+}
+
+model seances {
+  id                   String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  enseignant_module_id String            @db.Uuid
+  date_debut           DateTime          @db.Timestamptz(6)
+  date_fin             DateTime          @db.Timestamptz(6)
+  salle                String?           @db.VarChar(100)
+  description          String?
+  absences             absences[]
+  enseignant_modules   EnseignantModules @relation(fields: [enseignant_module_id], references: [id], onUpdate: NoAction)
+
+  @@index([enseignant_module_id], map: "idx_seances_affectation")
+  @@schema("public")
+}
