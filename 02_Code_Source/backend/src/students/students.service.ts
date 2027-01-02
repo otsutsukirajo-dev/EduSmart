@@ -1,184 +1,151 @@
-import {
+﻿import {
   Injectable,
-  NotFoundException,
-  ConflictException,
   BadRequestException,
+  ConflictException,
+  InternalServerErrorException,
 } from '@nestjs/common';
-
-import { Student } from './interfaces/student.interface.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { SupabaseService } from '../supabase/supabase.service.js';
 import { CreateStudentDto } from './dto/create-student.dto.js';
-import { UpdateStudentDto } from './dto/update-student.dto.js';
 
 @Injectable()
 export class StudentsService {
-  private students: Student[] = [];
-  private nextId = 1;
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly supabase: SupabaseService,
+  ) {}
 
-  // Récupérer tous les étudiants
-  findAll(): Student[] {
-    return this.students.map((student) => ({ ...student }));
-  }
-
-  // Récupérer un étudiant par son ID
-  findOne(id: number): Student {
-    this.validateId(id);
-
-    const student = this.students.find((s) => s.id === id);
-
-    if (!student) {
-      throw new NotFoundException(
-        `Étudiant avec l'ID ${id} introuvable.`,
-      );
+  async findAll(page = 1, limit = 10) {
+    if (!Number.isInteger(page) || page < 1) {
+      throw new BadRequestException('page doit être un entier supérieur à 0');
     }
 
-    return { ...student };
-  }
-
-  // Créer un étudiant
-  create(dto: CreateStudentDto): Student {
-    this.validateUserId(dto.userId);
-    this.validateMatricule(dto.matricule);
-
-    const matricule = dto.matricule.trim();
-    const dateNaissance = this.validateBirthDate(dto.dateNaissance);
-
-    const matriculeExists = this.students.some(
-      (s) => s.matricule === matricule,
-    );
-
-    if (matriculeExists) {
-      throw new ConflictException('Ce matricule existe déjà.');
+    if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+      throw new BadRequestException('limit doit être compris entre 1 et 100');
     }
 
-    const student: Student = {
-      id: this.nextId++,
-      userId: dto.userId,
-      matricule,
-      dateNaissance,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    };
+    const skip = (page - 1) * limit;
 
-    this.students.push(student);
-
-    return { ...student };
-  }
-
-  // Modifier un étudiant
-  update(id: number, dto: UpdateStudentDto): Student {
-    const student = this.students.find((s) => s.id === id);
-
-    this.validateId(id);
-
-    if (!student) {
-      throw new NotFoundException(
-        `Étudiant avec l'ID ${id} introuvable.`,
-      );
-    }
-
-    // 1. Préparer les nouvelles valeurs
-    const newUserId = dto.userId ?? student.userId;
-
-    const newMatricule =
-      dto.matricule !== undefined
-        ? dto.matricule.trim()
-        : student.matricule;
-
-    const newDateNaissance =
-      dto.dateNaissance !== undefined
-        ? this.validateBirthDate(dto.dateNaissance)
-        : student.dateNaissance;
-
-    // 2. Valider les nouvelles valeurs
-    if (dto.userId !== undefined) {
-      this.validateUserId(newUserId);
-    }
-
-    if (dto.matricule !== undefined) {
-      this.validateMatricule(dto.matricule);
-
-      const matriculeExists = this.students.some(
-        (s) =>
-          s.matricule === newMatricule &&
-          s.id !== id,
-      );
-
-      if (matriculeExists) {
-        throw new ConflictException('Ce matricule existe déjà.');
-      }
-    }
-
-    // 3. Appliquer les modifications
-    Object.assign(student, {
-      userId: newUserId,
-      matricule: newMatricule,
-      dateNaissance: newDateNaissance,
-      updatedAt: new Date(),
-    });
-
-    return { ...student };
-  }
-
-  // Supprimer un étudiant
-  remove(id: number): { message: string } {
-    this.validateId(id);
-
-    const student = this.students.find((s) => s.id === id);
-
-    if (!student) {
-      throw new NotFoundException(
-        `Étudiant avec l'ID ${id} introuvable.`,
-      );
-    }
-
-    this.students = this.students.filter((s) => s.id !== id);
+    const [students, total] = await this.prisma.$transaction([
+      this.prisma.etudiants.findMany({
+        skip,
+        take: limit,
+        include: {
+          utilisateur: {
+            select: {
+              nom: true,
+              prenom: true,
+              email: true,
+              telephone: true,
+              actif: true,
+            },
+          },
+        },
+        orderBy: { matricule: 'asc' },
+      }),
+      this.prisma.etudiants.count(),
+    ]);
 
     return {
-      message: `L'étudiant ${student.matricule} a été supprimé.`,
+      data: students,
+      pagination: {
+        total,
+        page,
+        limit,
+        totalPages: Math.ceil(total / limit),
+      },
     };
   }
 
-  // Vérifier l'identifiant de l'étudiant
-  private validateId(id: number): void {
-    if (!Number.isInteger(id) || id <= 0) {
-      throw new BadRequestException('ID invalide.');
-    }
-  }
-
-  // Vérifier l'identifiant utilisateur
-  private validateUserId(userId: number): void {
-    if (!Number.isInteger(userId) || userId <= 0) {
-      throw new BadRequestException('User ID invalide.');
-    }
-  }
-
-  // Vérifier le matricule
-  private validateMatricule(matricule: string): void {
-    if (
-      typeof matricule !== 'string' ||
-      matricule.trim().length < 3 ||
-      matricule.trim().length > 30
-    ) {
-      throw new BadRequestException(
-        'Le matricule doit contenir entre 3 et 30 caractères.',
+  async create(dto: CreateStudentDto) {
+    const { data: invitation, error } =
+      await this.supabase.client.auth.admin.inviteUserByEmail(
+        dto.email,
+        {
+          data: {
+            nom: dto.nom,
+            prenom: dto.prenom,
+            matricule: dto.matricule,
+          },
+        },
       );
-    }
-  }
 
-  // Vérifier la date de naissance
-  private validateBirthDate(value: Date | string): Date {
-    const date = new Date(value);
+    if (error || !invitation.user) {
+      if (
+        error?.message.toLowerCase().includes('already') ||
+        error?.message.toLowerCase().includes('registered')
+      ) {
+        throw new ConflictException('Cette adresse e-mail existe déjà.');
+      }
 
-    if (Number.isNaN(date.getTime())) {
-      throw new BadRequestException('Date de naissance invalide.');
-    }
-
-    if (date.getTime() > Date.now()) {
       throw new BadRequestException(
-        'La date de naissance ne peut pas être dans le futur.',
+        error?.message ?? 'Impossible de créer l’invitation.',
       );
     }
 
-    return date;
+    const authUserId = invitation.user.id;
+
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        const role = await tx.roles.findUnique({
+          where: { code: 'etudiant' },
+        });
+
+        if (!role) {
+          throw new Error('Le rôle etudiant est introuvable.');
+        }
+
+        await tx.utilisateurs.create({
+          data: {
+            id: authUserId,
+            nom: dto.nom,
+            prenom: dto.prenom,
+            email: dto.email,
+            telephone: dto.telephone,
+            etudiant: {
+              create: {
+                matricule: dto.matricule,
+                date_naissance: dto.date_naissance
+                  ? new Date(`${dto.date_naissance}T00:00:00.000Z`)
+                  : null,
+              },
+            },
+            roles: {
+              create: {
+                role: {
+                  connect: { id: role.id },
+                },
+              },
+            },
+          },
+        });
+      });
+    } catch (dbError) {
+      await this.supabase.client.auth.admin.deleteUser(authUserId);
+
+      if (
+        dbError instanceof Error &&
+        dbError.message.includes('Unique constraint')
+      ) {
+        throw new ConflictException(
+          'Cette adresse e-mail ou ce matricule existe déjà.',
+        );
+      }
+
+      throw new InternalServerErrorException(
+        'Création du profil étudiant impossible. Le compte Auth a été supprimé.',
+      );
+    }
+
+    return {
+      message: 'Étudiant créé. Une invitation a été envoyée par e-mail.',
+      data: {
+        id: authUserId,
+        nom: dto.nom,
+        prenom: dto.prenom,
+        email: dto.email,
+        matricule: dto.matricule,
+      },
+    };
   }
 }

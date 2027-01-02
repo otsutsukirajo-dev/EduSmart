@@ -1,6 +1,6 @@
-
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
+import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module.js';
 
 async function bootstrap() {
@@ -19,11 +19,21 @@ async function bootstrap() {
     }),
   );
 
-  const port = process.env.PORT ?? 3000;
+  const swaggerConfig = new DocumentBuilder()
+    .setTitle('EduSmart API')
+    .setDescription('API REST de gestion universitaire EduSmart')
+    .setVersion('1.0')
+    .addBearerAuth()
+    .build();
 
+  const document = SwaggerModule.createDocument(app, swaggerConfig);
+  SwaggerModule.setup('api/docs', app, document);
+
+  const port = process.env.PORT ?? 3000;
   await app.listen(port);
 
-  console.log(`EduSmart API is running on port http://localhost:${port}/api/v1`);
+  console.log(`EduSmart API running on http://localhost:${port}/api/v1`);
+  console.log(`Swagger: http://localhost:${port}/api/docs`);
 }
 
 bootstrap();

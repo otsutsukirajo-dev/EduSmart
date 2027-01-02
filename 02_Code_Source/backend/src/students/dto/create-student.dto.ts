@@ -1,24 +1,43 @@
+﻿import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
-  IsInt,
+  IsEmail,
   IsNotEmpty,
+  IsOptional,
   IsString,
   IsDateString,
-  Min,
-  MinLength,
   MaxLength,
 } from 'class-validator';
 
 export class CreateStudentDto {
-  @IsInt({ message: 'User ID doit être un nombre entier.' })
-  @Min(1, { message: 'User ID doit être supérieur à zéro.' })
-  userId: number;
+  @ApiProperty({ example: 'Rakoto' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(100)
+  nom!: string;
 
-  @IsString({ message: 'Le matricule doit être une chaîne de caractères.' })
-  @IsNotEmpty({ message: 'Le matricule est obligatoire.' })
-  @MinLength(3, { message: 'Le matricule doit contenir au moins 3 caractères.' })
-  @MaxLength(30, { message: 'Le matricule ne peut pas dépasser 30 caractères.' })
-  matricule: string;
+  @ApiProperty({ example: 'Jean' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(100)
+  prenom!: string;
 
-  @IsDateString({}, { message: 'La date de naissance doit être une date valide.' })
-  dateNaissance: string;
+  @ApiProperty({ example: 'jean@example.com' })
+  @IsEmail()
+  email!: string;
+
+  @ApiPropertyOptional({ example: '0341234567' })
+  @IsOptional()
+  @IsString()
+  telephone?: string;
+
+  @ApiProperty({ example: 'ETU2027001' })
+  @IsString()
+  @IsNotEmpty()
+  matricule!: string;
+
+  @ApiPropertyOptional({ example: '2005-06-15' })
+  @IsOptional()
+  @IsDateString()
+  date_naissance?: string;
 }
+

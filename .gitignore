@@ -42,3 +42,4 @@ desktop.ini
 *.class
 *.jar
 tsconfig.build.tsbuildinfo
+*.tsbuildinfo
